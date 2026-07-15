@@ -6,10 +6,9 @@ import { githubUsername } from "../../data/activity";
 const CELL = 11;
 const GAP = 3;
 const MONTH_LABEL_HEIGHT = 16;
+const DAY_LABEL_WIDTH = 24;
 const DAY_LABELS = ["", "Mon", "", "Wed", "", "Fri", ""];
 
-// Blue scale matching the original accent color (#5865F2), tuned so the
-// empty state reads as dark (GitHub-style) instead of white.
 const EMPTY_COLOR = "rgba(255,255,255,0.06)";
 const LEVEL_COLORS = ["#2a2f6b", "#3d46a1", "#4f59c9", "#5865F2"];
 
@@ -57,8 +56,6 @@ export default function ActivitySection() {
     fetchContributions();
   }, []);
 
-  // Group days into GitHub-style Sunday-start weeks, and figure out where
-  // each month label should sit above the grid.
   const { weeks, monthLabels, maxCount } = useMemo(() => {
     if (!contributions || contributions.length === 0) {
       return { weeks: [], monthLabels: [], maxCount: 0 };
@@ -66,7 +63,6 @@ export default function ActivitySection() {
 
     const days = [...contributions].sort((a, b) => new Date(a.date) - new Date(b.date));
 
-    // Pad the front so the first column starts on a Sunday.
     const firstDay = new Date(days[0].date + "T00:00:00").getDay();
     const padded = [...Array(firstDay).fill(null), ...days];
 
@@ -92,21 +88,26 @@ export default function ActivitySection() {
     return { weeks: weeksArr, monthLabels: labels, maxCount: max };
   }, [contributions]);
 
-  const width = weeks.length * (CELL + GAP);
-  const height = 7 * (CELL + GAP);
+  // Natural (unscaled) pixel size of the grid — used as the SVG viewBox.
+  // The SVG itself is rendered at width:100%, so it scales down to fit
+  // whatever space is available instead of overflowing/scrolling.
+  const gridWidth = weeks.length * (CELL + GAP) - GAP;
+  const gridHeight = 7 * (CELL + GAP) - GAP;
+  const svgWidth = DAY_LABEL_WIDTH + gridWidth;
+  const svgHeight = MONTH_LABEL_HEIGHT + gridHeight;
 
   return (
     <Section title="GitHub Activity" textAlign="left">
-
-      <div
-        style={{
-          background: "#0d0f13",
-          border: "1px solid rgba(255,255,255,0.08)",
-          borderRadius: "12px",
-          padding: "18px 20px",
-          overflowX: "auto",
-        }}
-      >
+<div
+  style={{
+    background: "transparent",
+    border: "1px solid rgba(255,255,255,0.08)",
+    borderRadius: "12px",
+    padding: "18px 20px",
+    boxSizing: "border-box",
+    width: "100%",
+  }}
+>
         {loading && (
           <p style={{ color: "#949BA4", fontSize: "13px", padding: "16px 0", textAlign: "left" }}>
             Loading contribution graph...
@@ -125,75 +126,65 @@ export default function ActivitySection() {
               {total?.toLocaleString()} contributions in the last year
             </p>
 
-            <div style={{ display: "flex", minWidth: `${width + 30}px` }}>
+            <svg
+              viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+              width="100%"
+              height="auto"
+              style={{ display: "block" }}
+              preserveAspectRatio="xMinYMin meet"
+            >
               {/* day-of-week labels */}
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: `${GAP}px`,
-                  marginTop: `${MONTH_LABEL_HEIGHT}px`,
-                  marginRight: "6px",
-                }}
-              >
-                {DAY_LABELS.map((label, i) => (
-                  <span
+              {DAY_LABELS.map((label, i) =>
+                label ? (
+                  <text
                     key={i}
-                    style={{
-                      height: `${CELL}px`,
-                      lineHeight: `${CELL}px`,
-                      fontSize: "10px",
-                      color: "#7A7F87",
-                    }}
+                    x={0}
+                    y={MONTH_LABEL_HEIGHT + i * (CELL + GAP) + CELL - 2}
+                    fontSize="10"
+                    fill="#7A7F87"
                   >
                     {label}
-                  </span>
-                ))}
-              </div>
+                  </text>
+                ) : null
+              )}
 
-              <div>
-                {/* month labels */}
-                <div style={{ position: "relative", height: `${MONTH_LABEL_HEIGHT}px` }}>
-                  {monthLabels.map(({ colIndex, label }) => (
-                    <span
-                      key={`${label}-${colIndex}`}
-                      style={{
-                        position: "absolute",
-                        left: `${colIndex * (CELL + GAP)}px`,
-                        fontSize: "10px",
-                        color: "#7A7F87",
-                      }}
+              {/* month labels */}
+              {monthLabels.map(({ colIndex, label }) => (
+                <text
+                  key={`${label}-${colIndex}`}
+                  x={DAY_LABEL_WIDTH + colIndex * (CELL + GAP)}
+                  y={MONTH_LABEL_HEIGHT - 5}
+                  fontSize="10"
+                  fill="#7A7F87"
+                >
+                  {label}
+                </text>
+              ))}
+
+              {/* grid */}
+              {weeks.map((week, wi) =>
+                week.map((day, di) => {
+                  if (!day) return null;
+                  const x = DAY_LABEL_WIDTH + wi * (CELL + GAP);
+                  const y = MONTH_LABEL_HEIGHT + di * (CELL + GAP);
+                  return (
+                    <rect
+                      key={`${wi}-${di}`}
+                      x={x}
+                      y={y}
+                      width={CELL}
+                      height={CELL}
+                      rx={2}
+                      fill={colorForCount(day.count, maxCount)}
                     >
-                      {label}
-                    </span>
-                  ))}
-                </div>
-
-                {/* grid */}
-                <div style={{ display: "flex", gap: `${GAP}px` }}>
-                  {weeks.map((week, wi) => (
-                    <div key={wi} style={{ display: "flex", flexDirection: "column", gap: `${GAP}px` }}>
-                      {week.map((day, di) =>
-                        day ? (
-                          <div
-                            key={di}
-                            title={`${day.count} contribution${day.count === 1 ? "" : "s"} on ${formatDate(day.date)}`}
-                            style={{
-                              width: `${CELL}px`,
-                              height: `${CELL}px`,
-                              borderRadius: "2px",
-                              background: colorForCount(day.count, maxCount),
-                            }}
-                          />
-                        ) : (
-                          <div key={di} style={{ width: `${CELL}px`, height: `${CELL}px` }} />
-                        )
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+                      <title>
+                        {`${day.count} contribution${day.count === 1 ? "" : "s"} on ${formatDate(day.date)}`}
+                      </title>
+                    </rect>
+                  );
+                })
+              )}
+            </svg>
 
             {/* legend */}
             <div

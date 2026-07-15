@@ -11,7 +11,7 @@ export const projects = [
   },
   {
     id: 2,
-    title: "MetaWatch – Live Esports Matches & Schedules",
+    title: "MetaWatch",
     description:
       "Track live and upcoming esports matches. Filter by League of Legends, CS:GO, or Valorant, and get real-time schedules and results in a sleek, interactive interface.",
     image: "../../public/projects/metawatch.png",
